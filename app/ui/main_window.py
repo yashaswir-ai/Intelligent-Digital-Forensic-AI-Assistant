@@ -657,7 +657,13 @@ class CaseShell(QWidget):
                     user = get_user()
                 if user is None:
                     from types import SimpleNamespace
-                    user = SimpleNamespace(id=1, full_name="Administrator")
+                    from app.auth.models import UserRole
+                    user = SimpleNamespace(
+                        id=1,
+                        full_name="Administrator",
+                        username="admin",
+                        role=UserRole.ADMIN,
+                    )
                 self.reports_page.set_report_service(self._report_service, user)
             except Exception:
                 self._report_service = None

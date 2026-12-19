@@ -187,12 +187,13 @@ class AuthService:
     # --- Authorization ---
     def user_can_access_case(self, user: User, case_id: int) -> bool:
         """Check if user can access a case (admin or assignee)."""
-        if user.role == UserRole.ADMIN:
+        if getattr(user, "role", None) == UserRole.ADMIN:
             return True
         case = self.session.get(Case, case_id)
         if not case:
             return False
-        return case.assignee_id == user.id or case.created_by_id == user.id
+        user_id = getattr(user, "id", None)
+        return case.assignee_id == user_id or case.created_by_id == user_id
 
     def user_can_modify_case(self, user: User, case_id: int) -> bool:
         """Check if user can modify a case (admin, creator, or assignee)."""
@@ -207,20 +208,21 @@ class AuthService:
         """
         if user is None:
             return False
-        if user.role == UserRole.READ_ONLY:
+        if getattr(user, "role", None) == UserRole.READ_ONLY:
             return False
         return self.user_can_access_case(user, case_id)
 
     def user_is_admin(self, user: User) -> bool:
-        return user.role == UserRole.ADMIN
+        return getattr(user, "role", None) == UserRole.ADMIN
 
     def get_user_cases(self, user: User) -> list[Case]:
         """Get cases accessible to user."""
-        if user.role == UserRole.ADMIN:
+        if getattr(user, "role", None) == UserRole.ADMIN:
             stmt = select(Case)
         else:
+            user_id = getattr(user, "id", None)
             stmt = select(Case).where(
-                (Case.assignee_id == user.id) | (Case.created_by_id == user.id)
+                (Case.assignee_id == user_id) | (Case.created_by_id == user_id)
             )
         return list(self.session.execute(stmt.order_by(Case.updated_at.desc())).scalars().all())
 

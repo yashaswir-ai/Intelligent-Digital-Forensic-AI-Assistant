@@ -605,6 +605,7 @@ class ReportWorker(QObject):
         template_id: str,
         generated_by_id: int,
         generated_by_name: str,
+        generated_by_role: Any = None,
     ):
         super().__init__()
         self.case_id = case_id
@@ -613,17 +614,27 @@ class ReportWorker(QObject):
         self.template_id = template_id
         self.generated_by_id = generated_by_id
         self.generated_by_name = generated_by_name
+        self.generated_by_role = generated_by_role
 
     def run(self) -> None:
         from types import SimpleNamespace
 
+        from app.auth.models import User, UserRole
         from app.db.session import get_session_factory
         from app.reports.service import ReportService
 
         session = get_session_factory()()
         try:
             service = ReportService(session)
-            examiner = SimpleNamespace(id=self.generated_by_id, full_name=self.generated_by_name)
+            examiner = session.get(User, self.generated_by_id) if self.generated_by_id else None
+            if examiner is None:
+                role = self.generated_by_role if self.generated_by_role is not None else UserRole.ADMIN
+                examiner = SimpleNamespace(
+                    id=self.generated_by_id or 1,
+                    full_name=self.generated_by_name or "Administrator",
+                    username=self.generated_by_name or "admin",
+                    role=role,
+                )
             report = service.generate_report(
                 case_id=self.case_id,
                 title=self.title,
@@ -797,7 +808,7 @@ class ReportsPage(ResponsivePage):
             QMessageBox.warning(self, "No User", "Could not identify the signed-in user")
             return None
         from app.auth.models import UserRole
-        if user.role == UserRole.READ_ONLY:
+        if getattr(user, "role", None) == UserRole.READ_ONLY:
             QMessageBox.warning(
                 self, "Permission denied", "Read-only users cannot perform this action."
             )
@@ -902,6 +913,7 @@ class ReportsPage(ResponsivePage):
             template_id=data["template_id"],
             generated_by_id=self.current_user_id,
             generated_by_name=self.current_user_name,
+            generated_by_role=getattr(user, "role", None),
         )
         self._worker.moveToThread(self._worker_thread)
         self._worker_thread.started.connect(self._worker.run)
